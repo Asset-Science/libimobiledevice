@@ -134,6 +134,18 @@ LIBIMOBILEDEVICE_API void idevice_set_debug_level(int level);
  */
 LIBIMOBILEDEVICE_API void idevice_set_stderr(void *stream);
 
+/**
+ * DESK-5139: filter applied to the text of every debug line before it is written.
+ * Returns the text to write: either its argument or a buffer that stays valid until the next
+ * call on the same thread (the library never frees it). Returning NULL drops the line's text.
+ */
+typedef const char *(*idevice_debug_redactor_t)(const char *text);
+
+/**
+ * Register the debug redactor, or NULL to write debug text unchanged (the default).
+ */
+LIBIMOBILEDEVICE_API void idevice_set_debug_redactor(idevice_debug_redactor_t redactor);
+
 
 /**
  * init thread safe debug logging

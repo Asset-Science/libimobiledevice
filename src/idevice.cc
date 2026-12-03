@@ -442,6 +442,11 @@
 	 internal_set_stderr((FILE*) stream);
  }
  
+ LIBIMOBILEDEVICE_API void idevice_set_debug_redactor(idevice_debug_redactor_t redactor)
+ {
+	 internal_set_debug_redactor(redactor);
+ }
+
  LIBIMOBILEDEVICE_API void idevice_init_mutex()
  {
 	 internal_init_mutex();

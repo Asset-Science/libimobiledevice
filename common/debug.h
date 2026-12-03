@@ -78,6 +78,7 @@ void internal_set_debug_level(int level);
  * StdLogRotateTest pins it from both ends. */
 int internal_debug_io_enabled(void);
 void internal_set_stderr(FILE* err);
+void internal_set_debug_redactor(const char *(*redactor)(const char *text));
 void internal_init_mutex();
 
 #endif
