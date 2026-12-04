@@ -85,6 +85,23 @@
 	 }
  }
 
+ // DESK-5139: optional filter every debug line passes through before it is written. debug_plist()
+ // dumps whole plists (Wi-Fi profile pushes carry the network password), so the embedder can blank
+ // secrets here. NULL (the default) writes the text unchanged.
+ static idevice_debug_redactor_t mRedactor = NULL;
+
+ void internal_set_debug_redactor(idevice_debug_redactor_t redactor)
+ {
+	 if (mutex_ready) {
+		 mutex_lock(&mutex);
+		 mRedactor = redactor;
+		 mutex_unlock(&mutex);
+	 }
+	 else {
+		 mRedactor = redactor;
+	 }
+ }
+
  void internal_init_mutex() {
 	 // Idempotent: re-initialising a live CRITICAL_SECTION would reset it under active callers.
 	 if (mutex_ready)
@@ -121,12 +138,17 @@
 		 mutex_lock(&mutex);
 	 {
 		 FILE* out = mStderr != NULL ? mStderr : stderr;
+		 /* DESK-5139: run under the lock, so the redactor swap is serialised like the stream swap and
+		  * a per-thread result buffer is consumed before it can be reused. */
+		 const char* text = mRedactor != NULL ? mRedactor(buffer) : buffer;
+		 if (text == NULL)
+			 text = "[debug line dropped: redaction failed]";
 
 		 /* print header */
 		 fprintf(out, "%s: ", header);
 
 		 /* print actual debug content */
-		 fprintf(out, "%s\n", buffer);
+		 fprintf(out, "%s\n", text);
 	 }
 	 if (mutex_ready)
 		 mutex_unlock(&mutex);
