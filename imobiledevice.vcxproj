@@ -244,6 +244,7 @@
     <ClInclude Include="src\heartbeat.h" />
     <ClInclude Include="src\house_arrest.h" />
     <ClInclude Include="src\idevice.h" />
+    <ClInclude Include="src\pairing_lock.h" />
     <ClInclude Include="src\installation_proxy.h" />
     <ClInclude Include="src\lockdown.h" />
     <ClInclude Include="src\mdmagent.h" />
@@ -285,6 +286,7 @@
     <ClCompile Include="src\mobilesync.c" />
     <ClCompile Include="src\mobile_image_mounter.c" />
     <ClCompile Include="src\notification_proxy.c" />
+    <ClCompile Include="src\pairing_lock.c" />
     <ClCompile Include="src\ostrace.c" />
     <ClCompile Include="src\preboard.c" />
     <ClCompile Include="src\property_list_service.c" />
