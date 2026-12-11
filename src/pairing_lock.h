@@ -21,10 +21,11 @@ extern "C" {
  * How long a caller waits for another thread's pairing of the same device before it goes on
  * without the lock (the behaviour before DESK-5337). A Pair request answers within a few
  * seconds, even when the phone shows the Trust dialog (it returns
- * LOCKDOWN_E_PAIRING_DIALOG_RESPONSE_PENDING at once), so 30 s only matters when the holder
- * is stuck in I/O; then the waiter must not be stuck behind it for ever.
+ * LOCKDOWN_E_PAIRING_DIALOG_RESPONSE_PENDING at once). A holder stuck in I/O can take longer:
+ * the WiFiAddress read and the Pair exchange each have a 30 s receive timeout, so 65 s covers
+ * the holder's worst case and the waiter still never waits for ever.
  */
-#define PAIRING_LOCK_WAIT_MS 30000
+#define PAIRING_LOCK_WAIT_MS 65000
 
 /*
  * Take the pairing lock for udid. Re-entrant on the same thread: lockdownd_pair called from
