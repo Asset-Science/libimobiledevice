@@ -46,6 +46,7 @@
 #include "common/debug.h"
 #include "common/userpref.h"
 #include "asprintf.h"
+#include "pairing_lock.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -724,12 +725,42 @@ lockdownd_error_t lockdownd_client_new_with_handshake(idevice_t device, lockdown
 		ret = LOCKDOWN_E_INVALID_CONF;
 	}
 
+	/* DESK-5337: two threads that both read "no record" here would both pair the phone, and
+	 * the phone and the record store could end up holding different pairings (every later
+	 * handshake then fails with LOCKDOWN_E_SSL_ERROR). Take the per-device pairing lock, read
+	 * again under it, and pair only if the record is still missing. */
+	int pairing_locked = 0;
+	if (LOCKDOWN_E_SUCCESS == ret && !pair_record) {
+		pairing_locked = pairing_lock_acquire(client_loc->device->udid, PAIRING_LOCK_WAIT_MS);
+		if (!pairing_locked) {
+			debug_info("pairing lock for %s not taken within %d ms; pairing without it", client_loc->device->udid, PAIRING_LOCK_WAIT_MS);
+		}
+		uerr = userpref_read_pair_record(client_loc->device->udid, &pair_record);
+		if (uerr == USERPREF_E_READ_ERROR) {
+			debug_info("ERROR: Failed to retrieve pair record for %s", client_loc->device->udid);
+			if (pairing_locked)
+				pairing_lock_release(client_loc->device->udid);
+			lockdownd_client_free(client_loc);
+			return LOCKDOWN_E_RECEIVE_TIMEOUT;
+		}
+		if (pair_record) {
+			/* another thread paired while this one waited */
+			pair_record_get_host_id(pair_record, &host_id);
+			if (!host_id) {
+				ret = LOCKDOWN_E_INVALID_CONF;
+			}
+		}
+	}
+
 	if (LOCKDOWN_E_SUCCESS == ret && !pair_record) {
 		/* attempt pairing */
 		free(host_id);
 		host_id = NULL;
 		ret = lockdownd_pair(client_loc, NULL);
 	}
+	/* lockdownd_pair saved the record before returning, so the next thread reads it */
+	if (pairing_locked)
+		pairing_lock_release(client_loc->device->udid);
 
 	plist_free(pair_record);
 	pair_record = NULL;
@@ -892,7 +923,7 @@ leave:
  *  LOCKDOWN_E_PASSWORD_PROTECTED if the device is password protected,
  *  LOCKDOWN_E_INVALID_HOST_ID if the device does not know the caller's host id
  */
-static lockdownd_error_t lockdownd_do_pair(lockdownd_client_t client, lockdownd_pair_record_t pair_record, const char *verb, plist_t options, plist_t *result)
+static lockdownd_error_t lockdownd_do_pair_unlocked(lockdownd_client_t client, lockdownd_pair_record_t pair_record, const char *verb, plist_t options, plist_t *result)
 {
 	if (!client)
 		return LOCKDOWN_E_INVALID_ARG;
@@ -1057,6 +1088,27 @@ static lockdownd_error_t lockdownd_do_pair(lockdownd_client_t client, lockdownd_
 		dict = NULL;
 	}
 
+	return ret;
+}
+
+/* DESK-5337: a Pair, from a handshake or called directly (jwservice pairDevice), holds the
+ * device's pairing lock from key generation to the record save, so no two pairings of one
+ * device interleave. Re-entrant: the handshake already holds it when it calls this. */
+static lockdownd_error_t lockdownd_do_pair(lockdownd_client_t client, lockdownd_pair_record_t pair_record, const char *verb, plist_t options, plist_t *result)
+{
+	const char *udid = (client && client->device) ? client->device->udid : NULL;
+	int locked = 0;
+	lockdownd_error_t ret;
+
+	if (udid && verb && !strcmp("Pair", verb)) {
+		locked = pairing_lock_acquire(udid, PAIRING_LOCK_WAIT_MS);
+		if (!locked) {
+			debug_info("pairing lock for %s not taken within %d ms; pairing without it", udid, PAIRING_LOCK_WAIT_MS);
+		}
+	}
+	ret = lockdownd_do_pair_unlocked(client, pair_record, verb, options, result);
+	if (locked)
+		pairing_lock_release(udid);
 	return ret;
 }
 
