@@ -35,6 +35,7 @@ libimobiledevice_1_0_la_SOURCES = \
 	property_list_service.c property_list_service.h \
 	device_link_service.c device_link_service.h \
 	lockdown.c lockdown.h \
+	pairing_lock.c pairing_lock.h \
 	lockdown-cu.c \
 	afc.c afc.h \
 	file_relay.c file_relay.h \
